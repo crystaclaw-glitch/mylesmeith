@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>PAC-LETTERS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{--y:#ffd800;--b:#2121ff;--p:#ff8ac0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#000;color:#fff;font-family:'Press Start 2P',monospace;overflow:hidden;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+#app{height:100dvh;display:flex;flex-direction:column;align-items:center;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom)}
+#hud{width:100%;max-width:640px;display:flex;justify-content:space-between;align-items:center;padding:10px 4px;font-size:10px;color:var(--y);gap:8px}
+#hud .nm{max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hearts{display:flex;gap:6px}
+#stage{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+canvas#cv{image-rendering:pixelated}
+#dpad{display:none;grid-template-columns:repeat(3,60px);grid-template-rows:repeat(2,52px);gap:6px;padding:8px 0 14px}
+#dpad button{background:#0a0a3a;border:3px solid var(--b);color:var(--y);font-size:18px;border-radius:6px;touch-action:none}
+#dpad button:active{background:var(--b)}
+#dpad .u{grid-column:2;grid-row:1}#dpad .l{grid-column:1;grid-row:2}#dpad .d{grid-column:2;grid-row:2}#dpad .r{grid-column:3;grid-row:2}
+@media (hover:none),(max-width:700px){#dpad{display:grid}}
+.screen{position:fixed;inset:0;background:rgba(0,0,0,.94);display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center;gap:16px;overflow:auto;touch-action:pan-y;z-index:5}
+.screen.on{display:flex}
+h1{color:var(--y);font-size:clamp(22px,6vw,38px);margin:0;letter-spacing:2px;text-shadow:4px 4px 0 var(--b)}
+h2{color:var(--y);font-size:clamp(13px,3.6vw,18px);margin:0;line-height:1.5}
+.sub{font-size:10px;line-height:1.8;color:#cfcfff;max-width:420px;margin:0}
+input{font-family:inherit;font-size:14px;background:#000;color:#fff;border:3px solid var(--b);padding:12px;width:min(300px,86vw);text-align:center;outline:none;user-select:text;-webkit-user-select:text}
+input:focus{border-color:var(--y)}
+.btn{font-family:inherit;font-size:12px;background:var(--y);color:#000;border:0;padding:14px 18px;cursor:pointer;box-shadow:4px 4px 0 var(--b)}
+.btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--b)}
+.btn.alt{background:#000;color:var(--y);border:3px solid var(--y)}
+.row{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
+#chars{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.ch{background:#000;border:3px solid #333;color:#fff;font-family:inherit;font-size:8px;padding:8px 6px 6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px}
+.ch.sel{border-color:var(--y);color:var(--y)}
+#mb{font-family:'VT323',monospace;font-size:clamp(22px,5.2vw,30px);line-height:1.2;max-width:520px;min-height:6em;text-align:left;white-space:pre-wrap;color:#fff}
+#ms{font-family:'VT323',monospace;font-size:24px;color:var(--p);max-width:520px;width:100%;text-align:right}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud"><span class="nm" id="hn"></span><span id="hearts"></span><span id="hs">0</span></div>
+  <div id="stage"><canvas id="cv"></canvas></div>
+  <div id="dpad"><button class="u" data-d="0,-1">&#9650;</button><button class="l" data-d="-1,0">&#9664;</button><button class="d" data-d="0,1">&#9660;</button><button class="r" data-d="1,0">&#9654;</button></div>
+</div>
+
+<div id="start" class="screen on">
+  <h1>PAC-LETTERS</h1>
+  <p class="sub">Eat every heart to open the 4 letters waiting for you. Watch out for the ghosts.</p>
+  <input id="nm" maxlength="14" placeholder="YOUR NAME" autocomplete="off">
+  <p class="sub">Choose your character</p>
+  <div id="chars"></div>
+  <button class="btn" id="go">START</button>
+</div>
+
+<div id="modal" class="screen">
+  <h2 id="mt"></h2>
+  <div id="mb"></div>
+  <div id="ms"></div>
+  <div class="row"><button class="btn" id="b1"></button><button class="btn alt" id="b2" style="display:none"></button></div>
+</div>
+
+<script>
+/* ====== EDIT HERE ====== */
+const FROM = "Someone who loves you";   // signature under each letter
+const NOTES = [                          // the 4 letters; {name} is replaced by the player's name
+  "no matter what your results is, you've done your best. You yourself know how hard you work for it. no one gonna deserve to judge your efforts because it is you who work as possible as you can. I will still be proud of you because you have achieved with all your hard work. I admire how tough you're trying to be better for your family. Congratulations my baby",
+  "I'll always believe in you and you're always going to be enough, don't ever doubt yourself. I'm grateful to have met you you've brought so much light into my life when I had none. I love you so much and I love our love. I wouldn't trade it for anything",
+  "This time I won't say that I love you because you already know that but I will say this, no matter what hardship that we face, no matter how painful our path together, I'll always make sure you are okay and you are taken care of because I'm the type of person who puts your needs before himself.",
+  "Please don't ever forget this: you are loved, deeply and quietly, even on the days you can't feel it. You never have to earn it. You are enough exactly as you are."
+];
+const WIN_TEXT = "You opened every letter, {name}. Whenever you forget, come back here and read them again.";
+/* ========================== */
+
+const MAP=[
+"###############",
+"#1.....#.....2#",
+"#.###.###.###.#",
+"#.............#",
+"#.###.#.#.###.#",
+"#.....#.#.....#",
+"#####.#.#.#####",
+"#.............#",
+"#####.#.#.#####",
+"#.....#.#.....#",
+"#.###.#.#.###.#",
+"#.............#",
+"#.###.###.###.#",
+"#3...........4#",
+"###############"];
+const COLS=15,ROWS=15,GCOL=['#ff2a2a','#ffb8f0','#2ee6ff','#ffa733'];
+const PAL={e:'#111',p:'#ff8ac0',w:'#fff',b:'#2121ff'};
+const M={
+ cat:["oo....oo","ooo..ooo","oooooooo","oeooooeo","oooppooo","oooooooo","o.oooo.o","..oooo.."],
+ bun:[".oo..oo.",".oo..oo.",".oo..oo.","oooooooo","oeooooeo","oooppooo","oooooooo",".oooooo."],
+ bot:["...pp...","...oo...",".oooooo.","oeooooeo","oooooooo","o.oooo.o","oooooooo",".oo..oo."],
+ heart:[".oo..oo.","oowooooo","oooooooo","oooooooo",".oooooo.","..oooo..","...oo...","........"],
+ g0:["..oooo..",".oooooo.","owwoowwo","obwoobwo","oooooooo","oooooooo","oooooooo","o.oo.oo."],
+ g1:["..oooo..",".oooooo.","owwoowwo","obwoobwo","oooooooo","oooooooo","oooooooo",".oo.oo.o"]};
+const CH=[{id:'pac',label:'PAC',col:'#ffd800'},{id:'cat',label:'CAT',col:'#ff9d3a',m:M.cat},{id:'bun',label:'BUNNY',col:'#f2f2f2',m:M.bun},{id:'bot',label:'ROBOT',col:'#5ee0ff',m:M.bot}];
+
+const $=s=>document.querySelector(s);
+const cv=$('#cv'),ctx=cv.getContext('2d');
+let cell=20,G=null,sel=0,pname='YOU',last=0;
+
+function spr(c,m,col,x,y,s,flip){
+  const px=s/8;
+  for(let r=0;r<8;r++)for(let q=0;q<8;q++){
+    const ch=m[r][q]; if(ch==='.')continue;
+    c.fillStyle=ch==='o'?col:PAL[ch];
+    c.fillRect(x+(flip?7-q:q)*px,y+r*px,px+.6,px+.6);
+  }
+}
+function drawChar(c,ch,cx,cy,s,ang,t,flip){
+  if(ch.id==='pac'){
+    const m=(.05+.2*Math.abs(Math.sin(t*12)))*Math.PI;
+    c.fillStyle=ch.col;c.beginPath();c.moveTo(cx,cy);c.arc(cx,cy,s*.48,ang+m,ang+2*Math.PI-m);c.closePath();c.fill();
+  } else spr(c,ch.m,ch.col,cx-s/2,cy-s/2+Math.sin(t*10)*s*.04,s,flip);
+}
+
+/* ---------- layar awal ---------- */
+CH.forEach((ch,i)=>{
+  const b=document.createElement('button');b.className='ch'+(i===0?' sel':'');
+  const c=document.createElement('canvas');c.width=c.height=64;c.style.width=c.style.height='56px';
+  drawChar(c.getContext('2d'),ch,32,32,56,0,0.5,false);
+  b.append(c,ch.label);b.onclick=()=>{sel=i;document.querySelectorAll('.ch').forEach((e,j)=>e.classList.toggle('sel',j===i))};
+  $('#chars').append(b);
+});
+$('#go').onclick=()=>{
+  pname=($('#nm').value.trim()||'You');
+  $('#start').classList.remove('on');$('#hn').textContent=pname.toUpperCase();
+  newGame();resize();
+  G.state='modal';
+  modal('HELLO, '+pname.toUpperCase()+'!','There are 4 letters hidden inside these hearts. Eat them all to open them.\n\nAvoid the ghosts. If they catch you, just try again.',"LET'S GO",()=>{G.state='play'});
+};
+
+/* ---------- modal ---------- */
+let T=null,typing=false,full='',cb=null,cb2=null;
+function modal(title,text,btn,fn,btn2,fn2,sign){
+  full=text.replace(/\{name\}/g,pname);cb=fn;cb2=fn2;
+  $('#mt').textContent=title;$('#ms').textContent=sign?'- '+FROM:'';
+  $('#b1').textContent=btn;
+  $('#b2').style.display=btn2?'':'none';if(btn2)$('#b2').textContent=btn2;
+  $('#modal').classList.add('on');
+  clearInterval(T);$('#mb').textContent='';let i=0;typing=true;
+  T=setInterval(()=>{$('#mb').textContent=full.slice(0,++i);if(i%3===0)beep(700,.02);if(i>=full.length){clearInterval(T);typing=false}},sign?20:18);
+}
+function closeModal(){$('#modal').classList.remove('on')}
+$('#b1').onclick=()=>{
+  if(typing){clearInterval(T);typing=false;$('#mb').textContent=full;return}
+  closeModal();cb&&cb();
+};
+$('#b2').onclick=()=>{closeModal();cb2&&cb2()};
+
+/* ---------- audio ---------- */
+let AC=null;
+function beep(f,d=.08,type='square'){
+  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+  const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.value=.04;
+  o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}
+}
+
+/* ---------- game ---------- */
+const ent=(x,y)=>({tx:x,ty:y,dx:0,dy:0,p:0,ndx:0,ndy:0});
+const open=(x,y)=>x>=0&&y>=0&&x<COLS&&y<ROWS&&MAP[y][x]!=='#';
+const pos=e=>[e.tx+e.dx*e.p,e.ty+e.dy*e.p];
+
+function newGame(){
+  G={got:0,score:0,dots:new Set(),items:{},state:'modal',t:0,ang:0,flip:false};
+  MAP.forEach((r,y)=>[...r].forEach((c,x)=>{
+    if(c==='.')G.dots.add(x+','+y);
+    if('1234'.includes(c))G.items[x+','+y]=1;
+  }));
+  place();hud();
+}
+function place(){
+  G.pl=ent(7,13);
+  G.gh=[[5,7],[6,7],[8,7],[9,7]].map((p,i)=>{const e=ent(p[0],p[1]);e.wait=2+i*1.8;e.i=i;return e});
+}
+function hud(){
+  $('#hs').textContent=String(G.score).padStart(5,'0');
+  const h=$('#hearts');h.innerHTML='';
+  for(let i=0;i<4;i++){
+    const c=document.createElement('canvas');c.width=c.height=22;
+    spr(c.getContext('2d'),M.heart,i<G.got?'#ff3b6b':'#2a2a2a',0,0,22,false);h.append(c);
+  }
+}
+function setDir(dx,dy){
+  if(!G||G.state!=='play')return;
+  const e=G.pl;
+  if((e.dx||e.dy)&&e.dx===-dx&&e.dy===-dy){e.tx+=e.dx;e.ty+=e.dy;e.p=1-e.p;e.dx=dx;e.dy=dy}
+  e.ndx=dx;e.ndy=dy;
+}
+function choosePl(e){
+  if((e.ndx||e.ndy)&&open(e.tx+e.ndx,e.ty+e.ndy)){e.dx=e.ndx;e.dy=e.ndy}
+  else if(!(e.dx||e.dy)||!open(e.tx+e.dx,e.ty+e.dy)){e.dx=e.dy=0}
+}
+const DIRS=[[1,0],[-1,0],[0,1],[0,-1]],CHASE=[.85,.6,.35,.25];
+function chooseGh(e){
+  let o=DIRS.filter(d=>open(e.tx+d[0],e.ty+d[1])&&!((e.dx||e.dy)&&d[0]===-e.dx&&d[1]===-e.dy));
+  if(!o.length)o=DIRS.filter(d=>open(e.tx+d[0],e.ty+d[1]));
+  const pl=G.pl;let tx=pl.tx,ty=pl.ty;
+  if(e.i===1){tx+=pl.dx*3;ty+=pl.dy*3}
+  let d;
+  if(Math.random()<CHASE[e.i]){d=o.reduce((a,b)=>Math.hypot(e.tx+b[0]-tx,e.ty+b[1]-ty)<Math.hypot(e.tx+a[0]-tx,e.ty+a[1]-ty)?b:a)}
+  else d=o[Math.floor(Math.random()*o.length)];
+  e.dx=d[0];e.dy=d[1];
+}
+function move(e,sp,dt,choose,arrive){
+  let d=sp*dt;
+  while(d>0&&G.state==='play'){
+    if(e.dx||e.dy){
+      const r=1-e.p;
+      if(d<r){e.p+=d;d=0}
+      else{d-=r;e.tx+=e.dx;e.ty+=e.dy;e.p=0;arrive&&arrive(e);if(G.state!=='play')return;choose(e)}
+    }else{choose(e);if(!(e.dx||e.dy))break}
+  }
+}
+function eat(e){
+  const k=e.tx+','+e.ty;
+  if(G.dots.delete(k)){G.score+=10;beep(260,.04);hud()}
+  if(G.items[k]){
+    delete G.items[k];G.got++;G.score+=100;hud();beep(880,.15);
+    G.state='modal';
+    const n=G.got;
+    modal('LETTER '+n+' / 4',NOTES[n-1],n<4?'NEXT':'DONE',()=>{n>=4?win():G.state='play'},null,null,true);
+  }
+}
+function die(){
+  G.state='dead';beep(120,.5,'sawtooth');
+  setTimeout(()=>modal('CAUGHT BY A GHOST!','It is okay, {name}. Try again. The letters you already opened are safe.','REPLY / TRY AGAIN',()=>{place();G.state='play'}),700);
+}
+function win(){
+  G.state='win';beep(1000,.3);
+  modal('ALL LETTERS OPENED!',WIN_TEXT,'PLAY AGAIN',()=>{newGame();G.state='play'},'CHANGE CHARACTER',()=>{$('#start').classList.add('on')});
+}
+function update(dt){
+  G.t+=dt;
+  const pl=G.pl;
+  move(pl,5,dt,choosePl,eat);
+  if(pl.dx||pl.dy){G.ang=Math.atan2(pl.dy,pl.dx);if(pl.dx)G.flip=pl.dx<0}
+  if(G.state!=='play')return;
+  for(const e of G.gh){
+    if(e.wait>0){e.wait-=dt;continue}
+    move(e,3.8,dt,chooseGh);
+    const a=pos(pl),b=pos(e);
+    if(Math.hypot(a[0]-b[0],a[1]-b[1])<.6){die();break}
+  }
+}
+
+/* ---------- gambar ---------- */
+function resize(){
+  const st=$('#stage'),w=st.clientWidth,h=st.clientHeight,dpr=window.devicePixelRatio||1;
+  cell=Math.max(10,Math.floor(Math.min(w/COLS,h/ROWS)));
+  cv.style.width=cell*COLS+'px';cv.style.height=cell*ROWS+'px';
+  cv.width=cell*COLS*dpr;cv.height=cell*ROWS*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+function draw(){
+  const c=ctx,s=cell;
+  c.fillStyle='#000';c.fillRect(0,0,s*COLS,s*ROWS);
+  if(!G)return;
+  c.fillStyle='#04041f';
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)if(MAP[y][x]==='#')c.fillRect(x*s,y*s,s,s);
+  c.strokeStyle='#2f3bff';c.lineWidth=Math.max(2,s/9);c.lineCap='square';c.beginPath();
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+    if(MAP[y][x]!=='#')continue;
+    const X=x*s,Y=y*s;
+    if(open(x,y-1)){c.moveTo(X,Y);c.lineTo(X+s,Y)}
+    if(open(x,y+1)){c.moveTo(X,Y+s);c.lineTo(X+s,Y+s)}
+    if(open(x-1,y)){c.moveTo(X,Y);c.lineTo(X,Y+s)}
+    if(open(x+1,y)){c.moveTo(X+s,Y);c.lineTo(X+s,Y+s)}
+  }
+  c.stroke();
+  c.fillStyle='#ffd9a8';const ds=Math.max(2,Math.round(s/7));
+  G.dots.forEach(k=>{const [x,y]=k.split(',').map(Number);c.fillRect(Math.round(x*s+s/2-ds/2),Math.round(y*s+s/2-ds/2),ds,ds)});
+  const pulse=1+Math.sin(G.t*6)*.08;
+  Object.keys(G.items).forEach(k=>{const [x,y]=k.split(',').map(Number);const z=s*.85*pulse;spr(c,M.heart,'#ff3b6b',x*s+(s-z)/2,y*s+(s-z)/2,z,false)});
+  const fr=Math.floor(G.t*5)%2;
+  G.gh.forEach(e=>{const [x,y]=pos(e);spr(c,fr?M.g1:M.g0,GCOL[e.i],x*s+s*.06,y*s+s*.06,s*.88,false)});
+  const [px,py]=pos(G.pl),moving=G.pl.dx||G.pl.dy;
+  if(G.state==='dead'&&Math.floor(G.t*10)%2)return;
+  drawChar(c,CH[sel],px*s+s/2,py*s+s/2,s*.9,G.ang,moving?G.t:.4,G.flip);
+}
+function loop(ts){
+  const dt=Math.min(.05,(ts-last)/1000||0);last=ts;
+  if(G){if(G.state==='play'||G.state==='dead')update(dt);else G.t+=dt}
+  draw();requestAnimationFrame(loop);
+}
+
+/* ---------- kontrol ---------- */
+const KEYS={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0],W:[0,-1],S:[0,1],A:[-1,0],D:[1,0]};
+addEventListener('keydown',e=>{
+  if(document.activeElement===$('#nm'))return;
+  const d=KEYS[e.key];if(d){e.preventDefault();setDir(d[0],d[1])}
+  else if((e.key==='Enter'||e.key===' ')&&$('#modal').classList.contains('on')){e.preventDefault();$('#b1').click()}
+});
+document.querySelectorAll('#dpad button').forEach(b=>{
+  b.addEventListener('pointerdown',e=>{e.preventDefault();const d=b.dataset.d.split(',').map(Number);setDir(d[0],d[1])});
+});
+let ts0=null;
+cv.addEventListener('touchstart',e=>{const t=e.touches[0];ts0=[t.clientX,t.clientY]},{passive:true});
+cv.addEventListener('touchmove',e=>{
+  if(!ts0)return;const t=e.touches[0],dx=t.clientX-ts0[0],dy=t.clientY-ts0[1];
+  if(Math.hypot(dx,dy)>22){Math.abs(dx)>Math.abs(dy)?setDir(Math.sign(dx),0):setDir(0,Math.sign(dy));ts0=[t.clientX,t.clientY]}
+},{passive:true});
+cv.addEventListener('touchend',()=>{ts0=null});
+addEventListener('resize',resize);
+addEventListener('orientationchange',()=>setTimeout(resize,200));
+resize();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
